@@ -87,10 +87,35 @@ mark{background:light-dark(#ffe46b,#6b5a00);color:inherit;border-radius:3px}
 .empty{color:var(--mute);text-align:center;padding:30px 0}
 .more{text-align:center;color:var(--mute);font-size:14px}
 </style>
-  <div class="wrap"><ul id="list"></ul><div id="more" class="more"></div></div>
+<style>
+#addBox{scroll-margin-top:190px;margin-top:10px;padding:14px;border:2px solid var(--here);border-radius:12px;background:var(--hereBg)}
+#addBox h2{font-size:18px;margin:0 0 10px}
+.fg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.fg label{display:grid;gap:3px;font-size:14px;color:var(--mute)}
+.fg input{height:46px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink)}
+.fg .w{grid-column:1/-1}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--ink);color:var(--bg);vertical-align:2px;margin-left:4px}
+.del{grid-column:1/-1;min-height:36px;font-size:14px;color:#c62828;border-color:transparent;background:transparent;justify-self:start;padding:0 4px}
+.empty button{margin-top:10px;font-weight:600}
+</style>
+  <div class="wrap">
+    <form id="addBox" class="hide" autocomplete="off">
+      <h2>Добавить студента вручную</h2>
+      <div class="fg">
+        <label>Фамилия<input id="aL" autocapitalize="words"></label>
+        <label>Имя<input id="aF" autocapitalize="words"></label>
+        <label class="w">Номер (если известен)<input id="aN" inputmode="numeric"></label>
+        <label>Специальность<input id="aM"></label>
+        <label>Аудитория<input id="aR"></label>
+      </div>
+      <div id="aErr" class="err"></div>
+      <div class="row" style="margin-top:10px"><button type="submit" style="background:var(--here);border-color:var(--here);color:#fff;font-weight:600">Добавить и отметить «тут»</button><button type="button" id="aCancel">Отмена</button></div>
+    </form>
+    <ul id="list"></ul><div id="more" class="more"></div>
+  </div>
 
 <style>
-#tools{border-top:1px solid var(--line);padding:18px 0 40px}
+#tools{border-top:1px solid var(--line);padding-top:18px;padding-bottom:40px}
 #tools h2{font-size:18px;margin:0 0 10px}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 #msg{color:var(--mute);font-size:14px;margin-top:8px;min-height:20px}
@@ -99,6 +124,8 @@ mark{background:light-dark(#ffe46b,#6b5a00);color:inherit;border-radius:3px}
   <div id="tools" class="wrap">
     <h2>Итоги</h2>
     <div class="row">
+      <button id="addOpen">+ Добавить студента</button>
+      <button id="dl" style="background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600">Скачать .xlsx</button>
       <button id="copy">Скопировать таблицу для Excel</button>
       <button id="reset">Сбросить отметки</button>
       <button id="newList">Загрузить другой список</button>
@@ -167,6 +194,7 @@ function show(){
   $('room').classList.toggle('hide',rooms.length<2);
   render();
 }
+const shown=s=>s.n.startsWith('m')?'':s.n;
 function st(n){const m=S.marks[n];return !m?0:m.d?2:m.h?1:0}
 function hl(text,toks){
   let t=esc(text);if(!toks.length)return t;
@@ -184,7 +212,7 @@ function render(){
     if(filter==='here'&&k!==1)return false;
     if(filter==='done'&&k!==2)return false;
     const kw=' '+s.k;
-    return words.every(w=>kw.includes(' '+w)||(w.length>=3&&s.k.includes(w)))&&digits.every(d=>s.n.includes(d));
+    return words.every(w=>kw.includes(' '+w)||(w.length>=3&&s.k.includes(w)))&&digits.every(d=>shown(s).includes(d));
   });
   if(words.length)res.sort((a,b)=>{const pa=words.every(w=>(' '+a.k).includes(' '+w))?0:1,pb=words.every(w=>(' '+b.k).includes(' '+w))?0:1;return pa-pb||a.l.localeCompare(b.l)});
   else res.sort((a,b)=>a.l.localeCompare(b.l)||a.f.localeCompare(b.f));
@@ -192,25 +220,28 @@ function render(){
   $('list').innerHTML=res.length?res.slice(0,LIM).map(s=>{
     const k=st(s.n),m=S.marks[s.n]||{};
     return `<li class="st ${k===2?'d':k===1?'h':''}" data-n="${esc(s.n)}">
-      <div><div class="nm">${hl(s.l,words)}, <span>${hl(s.f,words)}</span></div>
-      <div class="mt">${esc(s.m)}${s.r?' · '+esc(s.r):''}${m.h?' · пришёл '+esc(m.h):''}${m.d?' · сдал '+esc(m.d):''}</div></div>
-      <div class="mn num">${esc(s.n)}</div>
-      <div class="acts"><button class="bh" data-a="h" aria-pressed="${k>=1}">${k>=1?'✓ Тут':'Тут'}</button><button class="bd" data-a="d" aria-pressed="${k===2}">${k===2?'+ Сдал':'− Сдал'}</button></div></li>`}).join('')
-    :`<li class="empty">${S.students.length?'Никого не найдено':'Список пуст'}</li>`;
+      <div><div class="nm">${hl(s.l,words)}, <span>${hl(s.f,words)}</span>${s.man?'<span class="tag">вручную</span>':''}</div>
+      <div class="mt">${[s.m,s.r,m.h&&'пришёл '+m.h,m.d&&'сдал '+m.d].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <div class="mn num">${shown(s)?esc(shown(s)):'<span style="font-size:14px;color:var(--mute)">без номера</span>'}</div>
+      <div class="acts"><button class="bh" data-a="h" aria-pressed="${k>=1}">${k>=1?'✓ Тут':'Тут'}</button><button class="bd" data-a="d" aria-pressed="${k===2}">${k===2?'+ Сдал':'− Сдал'}</button></div>${s.man?'<button class="del" data-a="x">Удалить из списка</button>':''}</li>`}).join('')
+    :`<li class="empty">${S.students.length?'Никого не найдено':'Список пуст'}<br><button data-a="add">+ Добавить вручную</button></li>`;
   $('more').textContent=res.length>LIM?`Показаны ${LIM} из ${res.length} — уточните поиск`:'';
   let h=0,d=0;for(const s of S.students){const k=st(s.n);if(k>=1)h++;if(k===2)d++}
   $('sHere').textContent=h;$('sDone').textContent=d;$('sAll').textContent=S.students.length;
 }
 $('list').addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;
-  const n=b.closest('li').dataset.n,m=S.marks[n]||(S.marks[n]={});
+  if(b.dataset.a==='add'){openAdd($('q').value);return}
+  const n=b.closest('li').dataset.n;
+  if(b.dataset.a==='x'){const s=S.students.find(x=>x.n===n);ask(`Удалить ${s.l} ${s.f} из списка?`,()=>{S.students=S.students.filter(x=>x.n!==n);delete S.marks[n];save();render()});$('ask').scrollIntoView({block:'center'});return}
+  const m=S.marks[n]||(S.marks[n]={});
   if(b.dataset.a==='h'){if(m.h){delete m.h;delete m.d}else m.h=now()}
   else{if(m.d)delete m.d;else{m.d=now();if(!m.h)m.h=m.d}}
   if(!m.h&&!m.d)delete S.marks[n];
   save();
   if($('q').value){$('q').value='';render();$('q').focus()}else render();
 });
-$('q').addEventListener('input',render);
+$('q').addEventListener('input',()=>{if(!$('addBox').classList.contains('hide'))closeAdd();render()});
 $('q').addEventListener('focus',()=>$('q').select());
 $('clr').addEventListener('click',()=>{$('q').value='';render();$('q').focus()});
 $('filters').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;filter=c.dataset.f;for(const x of document.querySelectorAll('.chip'))x.setAttribute('aria-pressed',x===c);render()});
@@ -227,9 +258,27 @@ $('file').addEventListener('change',e=>{
   rd.readAsArrayBuffer(f);e.target.value='';
 });
 $('pasteBtn').addEventListener('click',()=>{$('err').textContent='';start(fromRows($('paste').value.split(/\r?\n/).map(l=>l.split(/\t|;/))))});
+function table(){
+  const rows=[['Matriculation','Last name','First name','Major','Room','Present','Submitted','Time in','Time out','Added manually']];
+  for(const s of S.students){const m=S.marks[s.n]||{};rows.push([shown(s),s.l,s.f,s.m,s.r,m.h?'+':'-',m.d?'+':'-',m.h||'',m.d||'',s.man?'+':''])}
+  return rows;
+}
+$('dl').addEventListener('click',()=>{
+  try{
+    if(!window.XLSX)throw new Error('нет библиотеки Excel');
+    const rows=table().map((r,i)=>i&&/^\d+$/.test(r[0])?[Number(r[0]),...r.slice(1)]:r);
+    const ws=XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols']=[14,18,16,18,10,9,10,9,9,15].map(w=>({wch:w}));
+    ws['!autofilter']={ref:'A1:J'+rows.length};
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Attendance');
+    const d=new Date(),p=x=>String(x).padStart(2,'0');
+    const name=`exam-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.xlsx`;
+    XLSX.writeFile(wb,name);
+    $('msg').textContent='Файл '+name+' сохранён в загрузки.';
+  }catch(e){$('msg').textContent='Не удалось скачать ('+e.message+'). Используйте «Скопировать таблицу».'}
+});
 $('copy').addEventListener('click',async()=>{
-  const rows=[['Matriculation','Last name','First name','Major','Room','Present','Submitted','Time in','Time out']];
-  for(const s of S.students){const m=S.marks[s.n]||{};rows.push([s.n,s.l,s.f,s.m,s.r,m.h?'+':'-',m.d?'+':'-',m.h||'',m.d||''])}
+  const rows=table();
   const txt=rows.map(r=>r.join('\t')).join('\n');
   try{await navigator.clipboard.writeText(txt);$('msg').textContent='Скопировано. Вставьте в пустой лист Excel.'}
   catch(e){$('msg').textContent='Браузер не дал скопировать автоматически — выделите текст ниже и скопируйте вручную.';const t=document.createElement('textarea');t.value=txt;t.readOnly=true;$('msg').after(t)}
@@ -240,6 +289,28 @@ $('askN').addEventListener('click',()=>{$('ask').classList.add('hide');pending=n
 $('askY').addEventListener('click',()=>{$('ask').classList.add('hide');if(pending)pending();pending=null});
 $('reset').addEventListener('click',()=>ask('Снять все отметки «тут» и «сдал»?',()=>{S.marks={};save();render();$('msg').textContent='Отметки сброшены.'}));
 $('newList').addEventListener('click',()=>ask('Загрузить новый список? Текущие отметки будут удалены — сначала скопируйте таблицу.',()=>{S={students:[],marks:{}};save();$('app').classList.add('hide');$('load').classList.remove('hide')}));
+function openAdd(q){
+  const t=String(q||'').trim().split(/\s+/).filter(Boolean);
+  const num=t.filter(x=>/^\d+$/.test(x)),w=t.filter(x=>!/^\d+$/.test(x));
+  $('aL').value=w[0]||'';$('aF').value=w.slice(1).join(' ');$('aN').value=num.join('');
+  $('aM').value='';$('aR').value=room||'';$('aErr').textContent='';
+  $('addBox').classList.remove('hide');$('list').classList.add('hide');$('more').classList.add('hide');
+  $('addBox').scrollIntoView({block:'start'});($('aL').value?$('aF'):$('aL')).focus();
+}
+function closeAdd(){$('addBox').classList.add('hide');$('list').classList.remove('hide');$('more').classList.remove('hide')}
+$('aCancel').addEventListener('click',closeAdd);
+$('addBox').addEventListener('submit',e=>{
+  e.preventDefault();
+  const l=$('aL').value.trim(),f=$('aF').value.trim(),n=$('aN').value.replace(/\s/g,'');
+  if(!l&&!f){$('aErr').textContent='Введите хотя бы фамилию или имя.';return}
+  if(n&&!/^\d{4,9}$/.test(n)){$('aErr').textContent='Номер — только цифры.';return}
+  const dup=n&&S.students.find(x=>x.n===n);
+  if(dup){$('aErr').textContent=`Номер ${n} уже есть в списке: ${dup.l}, ${dup.f}.`;return}
+  const s={n:n||('m'+Date.now()),l,f,m:$('aM').value.trim(),r:$('aR').value.trim(),man:true};
+  s.k=norm(s.l+' '+s.f);S.students.push(s);S.marks[s.n]={h:now()};save();
+  closeAdd();$('q').value=s.l||s.f;render();$('msg').textContent='';
+});
+$('addOpen').addEventListener('click',()=>{window.scrollTo(0,0);openAdd('')});
 load();if(S.students.length)show();
 }
 </script>
